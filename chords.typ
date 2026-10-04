@@ -10,6 +10,7 @@
   "D7": (tabs: "xxo212", fingers: "nno213"),
   "Dmi": (tabs: "xxo231", fingers: "ooo231"),
   "Dm": (tabs: "xxo231", fingers: "ooo231"),
+  "Dmi7": (tabs: "xxo211", fingers: "nno211"),
   "E": (tabs: "o221oo", fingers: "o231oo"),
   "E7": (tabs: "o2o1oo", fingers: "o2o1oo"),
   "Emi": (tabs: "o22ooo", fingers: "o23ooo"),
@@ -48,8 +49,10 @@
 
 #let ch(body, name, pos: []) = {
   // Flatten so escaped names like `[F\#]` (a sequence, not plain text) still work.
-  let key = plain-text(name)
-  name = [#key]
+  let label = plain-text(name)
+  name = [#label]
+  // Index under the bare chord, e.g. "H7(-)" -> "H7".
+  let key = label.replace(regex("\(.*\)$"), "")
   used-chords.update(u => if key in u { u } else { u + (key,) })
   if body == [] { body = hide[I] }
   single-chord(body, name, pos)
