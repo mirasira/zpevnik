@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zpěvník</title>
+<style>
+:root { --bg: #fffdf8; --fg: #1d1b18; --muted: #77716a; --chord: #b4361d; --line: #e6e0d6; --bar: #f4efe6; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #161513; --fg: #ece7df; --muted: #9a938a; --chord: #ff9a6b; --line: #33302b; --bar: #211f1c; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 18px/1.45 Georgia, "Times New Roman", serif; }
+button, input { font: inherit; color: inherit; }
+header { position: sticky; top: 0; z-index: 1; display: flex; gap: .4rem; align-items: center; flex-wrap: wrap;
+  padding: .5rem 1rem; background: var(--bar); border-bottom: 1px solid var(--line); font-family: system-ui, sans-serif; font-size: 16px; }
+header h1 { font-size: 1.05rem; margin: 0 auto 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 6rem; }
+header button { min-width: 2.6rem; height: 2.6rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--bg); cursor: pointer; }
+header .val { min-width: 2.2rem; text-align: center; font-variant-numeric: tabular-nums; }
+#search { flex: 1; height: 2.6rem; padding: 0 .8rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--bg); }
+main { padding: 1rem; max-width: 1400px; margin: 0 auto; }
+#list { list-style: none; padding: 0; margin: 0; columns: 18rem; column-gap: 2rem; }
+#list a { display: block; padding: .55rem 0; border-bottom: 1px solid var(--line); color: inherit; text-decoration: none; break-inside: avoid; }
+#list small, .artist, .comment { color: var(--muted); }
+.artist { margin: -.3rem 0 .8rem; }
+.comment { font-style: italic; }
+.song { font-size: var(--fs, 18px); }
+.song h1 { font-size: 1.6em; margin: 0 0 .3em; line-height: 1.15; }
+@media (min-width: 900px) and (orientation: landscape) { .song { columns: 2; column-gap: 3rem; } }
+/* whole song on one screen: fixed height, as many columns as needed, font shrunk until it fits */
+.song.fit { columns: 15em auto; column-gap: 2em; column-fill: auto; overflow-x: auto; }
+.song.fit h1 { font-size: 1.3em; }
+.l { break-inside: avoid; }
+.fit section { break-inside: auto; }
+header button.on { background: var(--chord); color: var(--bg); border-color: var(--chord); }
+section { break-inside: avoid; margin-bottom: 1.1em; }
+.label { font-family: system-ui, sans-serif; font-size: .75em; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.l { min-height: 1.4em; }
+.w { white-space: nowrap; }
+.s { display: inline-block; }
+.s b, .c { color: var(--chord); font-family: system-ui, sans-serif; font-weight: 600; font-size: .85em; }
+.s b { display: block; padding-right: .35em; line-height: 1.2; }
+.nochords .s b { display: none; }
+</style>
+</head>
+<body>
+<header id="bar"></header>
+<main id="main"></main>
+<script>
+const SONGS = /*SONGS*/[];
+
+const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "B", "H"];  // Czech: B = Bb, H = B
+const BASE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 10, H: 11 };
+const CHORD = /^([A-H])(#|b)?(.*?)(?:\/([A-H])(#|b)?)?$/;
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+};
+
+function note(root, acc, n) {
+  const v = root === "B" ? 10 : BASE[root] + (acc === "#" ? 1 : acc === "b" ? -1 : 0);  // "Bb" = B
+  return NAMES[((v + n) % 12 + 12) % 12];
+}
+function transpose(ch, n) {
+  const m = n && ch.match(CHORD);
+  if (!m) return ch;
+  return note(m[1], m[2], n) + m[3] + (m[4] ? "/" + note(m[4], m[5], n) : "");
+}
+// chords written as text, e.g. "(Ami Emi 4×)"
+const textChords = (t, n) => !n ? t : t.replace(/\(([^)]*)\)/g, p =>
+  p.replace(/[A-H][^\s()]*/g, w => /^[A-H](#|b)?(mi|m|maj|dim|aug|sus|add|[0-9+])*(\/[A-H](#|b)?)?$/.test(w) ? transpose(w, n) : w));
+
+function renderLine(line, n) {
+  if (!line.includes("[")) return esc(textChords(line, n));
+  return line.split(/(\s+)/).map(word => {
+    if (!word.includes("[")) return esc(textChords(word, n));
+    const parts = word.split(/\[([^\]\s]+)\]/);  // text, chord, text, chord, text...
+    let html = esc(parts[0]);
+    for (let i = 1; i < parts.length; i += 2)
+      html += `<span class="s"><b>${esc(transpose(parts[i], n))}</b>${esc(parts[i + 1]) || "&nbsp;"}</span>`;
+    return `<span class="w">${html}</span>`;
+  }).join("");
+}
+
+function parse(src) {
+  const song = { title: "", artist: "", comments: [], sections: [] };
+  let cur = null;
+  for (const line of src.split("\n")) {
+    const d = line.match(/^\{(\w+):\s*(.*)\}$/);
+    if (d) {
+      if (d[1] === "label") song.sections.push(cur = { label: d[2], lines: [] });
+      else if (d[1] === "comment") song.comments.push(d[2]);
+      else song[d[1]] = d[2];
+    } else if (!line.trim()) cur = null;
+    else {
+      if (!cur) song.sections.push(cur = { label: "", lines: [] });
+      cur.lines.push(line);
+    }
+  }
+  return song;
+}
+
+const bar = document.getElementById("bar"), main = document.getElementById("main");
+const fold = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+SONGS.forEach(s => Object.assign(s, parse(s.src)));
+SONGS.sort((a, b) => a.title.localeCompare(b.title, "cs"));
+
+function showList() {
+  document.title = "Zpěvník";
+  bar.innerHTML = `<input id="search" type="search" placeholder="Hledat píseň nebo interpreta…" autocomplete="off">`;
+  main.innerHTML = `<ol id="list">${SONGS.map(s =>
+    `<li data-k="${esc(fold(s.title + " " + s.artist))}"><a href="#${s.id}">${esc(s.title)}${s.artist ? ` <small>${esc(s.artist)}</small>` : ""}</a></li>`).join("")}</ol>`;
+  const q = document.getElementById("search");
+  q.value = store.get("q", "");
+  q.oninput = () => {
+    store.set("q", q.value);
+    const f = fold(q.value.trim());
+    for (const li of main.querySelectorAll("li")) li.hidden = !li.dataset.k.includes(f);
+  };
+  q.oninput();
+  window.scrollTo(0, store.get("listScroll", 0));
+}
+
+function showSong(song) {
+  const opts = store.get("song:" + song.id, { t: 0 });
+  let fs = store.get("fs", 18), chords = store.get("chords", true), fit = store.get("fit", true);
+  document.title = song.title;
+  const render = () => {
+    main.innerHTML = `<div class="song${chords ? "" : " nochords"}${fit ? " fit" : ""}" style="--fs:${fs}px">` +
+      `<h1>${esc(song.title)}</h1>${song.artist ? `<p class="artist">${esc(song.artist)}</p>` : ""}` +
+      song.comments.map(c => `<p class="comment">${esc(c)}</p>`).join("") + song.sections.map(sec =>
+        `<section>${sec.label ? `<div class="label">${esc(sec.label)}</div>` : ""}${sec.lines.map(l =>
+          `<div class="l">${renderLine(l, opts.t)}</div>`).join("")}</section>`).join("") + `</div>`;
+    bar.querySelector(".val").textContent = (opts.t > 0 ? "+" : "") + opts.t;
+    bar.querySelector("[data-fit]").classList.toggle("on", fit);
+    if (fit) fitScreen();
+  };
+  // largest font (8-40px) at which all columns fit the screen width
+  const fitScreen = () => {
+    const el = main.querySelector(".song");
+    el.style.height = innerHeight - bar.offsetHeight - 32 + "px";
+    let lo = 8, hi = 40;
+    while (hi - lo > 0.25) {
+      const mid = (lo + hi) / 2;
+      el.style.setProperty("--fs", mid + "px");
+      el.scrollWidth <= el.clientWidth + 1 ? lo = mid : hi = mid;
+    }
+    el.style.setProperty("--fs", lo + "px");
+  };
+  onresize = () => fit && fitScreen();
+  bar.innerHTML = `<button title="Seznam" onclick="location.hash=''">☰</button><h1>${esc(song.title)}</h1>
+    <button data-t="-1" title="Transponovat dolů">♭</button><span class="val"></span><button data-t="1" title="Transponovat nahoru">♯</button>
+    <button data-f="-2" title="Menší písmo">A−</button><button data-f="2" title="Větší písmo">A+</button>
+    <button data-c title="Skrýt / zobrazit akordy">Akordy</button>
+    <button data-fit title="Celá píseň na jednu obrazovku">⛶</button>`;
+  bar.onclick = e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.t) { opts.t = (opts.t + +b.dataset.t + 18) % 12 - 6; store.set("song:" + song.id, opts); }  // keep within -6..+5
+    if (b.dataset.f) { store.set("fs", fs = Math.min(40, Math.max(12, fs + +b.dataset.f))); store.set("fit", fit = false); }
+    if ("fit" in b.dataset) store.set("fit", fit = !fit);
+    if ("c" in b.dataset) store.set("chords", chords = !chords);
+    render();
+  };
+  render();
+  window.scrollTo(0, 0);
+}
+
+function route() {
+  onresize = null;
+  const song = SONGS.find(s => s.id === decodeURIComponent(location.hash.slice(1)));
+  song ? showSong(song) : showList();
+}
+window.addEventListener("scroll", () => { if (!location.hash) store.set("listScroll", window.scrollY); });
+window.addEventListener("hashchange", route);
+route();
+
+// keep the tablet screen on while singing (where the browser allows it)
+const wake = () => navigator.wakeLock?.request("screen").catch(() => {});
+wake();
+document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && wake());
+</script>
+</body>
+</html>
