@@ -121,7 +121,8 @@ def parse(path):
         if not chars:
             continue
         if kytario:
-            chars = [c for c in chars if tuple(c["non_stroking_color"] or ()) != WHITE]
+            chars = [c for c in chars if tuple(c["non_stroking_color"] or ()) != WHITE
+                     and c["text"] not in "৲৴"]  # tall repeat brackets beside already written-out lines
             big = [c for c in chars if c["size"] > 0.85]
             if any(c["size"] > 2 for c in big) or not any(tuple(c["non_stroking_color"] or ()) == BLUE for c in chars):
                 continue  # cover / table of contents
