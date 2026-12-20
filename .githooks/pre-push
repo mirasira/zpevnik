@@ -1,0 +1,10 @@
+#!/bin/sh
+# When main is pushed, also publish its zpevnik.html to the website repo.
+# Never blocks this push: publishing problems are only reported.
+zeros=0000000000000000000000000000000000000000
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = "refs/heads/main" ] && [ "$local_sha" != "$zeros" ]; then
+    sh "$(git rev-parse --show-toplevel)/tools/publish-web.sh" "$local_sha" </dev/null
+  fi
+done
+exit 0

@@ -36,6 +36,19 @@
   "Hm": (tabs: "x24432", fingers: "n13421"),
   "B7": (tabs: "x212oo", fingers: "n213oo"),
   "H7": (tabs: "x212oo", fingers: "n213oo"),
+  "C7": (tabs: "x3231o", fingers: "n3241o"),
+  "Csus4": (tabs: "x33o11", fingers: "n34o11"),
+  "C/H": (tabs: "x2o01o", fingers: "n2oo1o"),
+  "C#": (tabs: "x13331", fingers: "n13331", fret: 4),
+  "C#m": (tabs: "x13321", fingers: "n13421", fret: 4),
+  "C#mi": (tabs: "x13321", fingers: "n13421", fret: 4),
+  "Em7": (tabs: "o2oooo", fingers: "o2oooo"),
+  "Emi7": (tabs: "o2oooo", fingers: "o2oooo"),
+  "F#m": (tabs: "244222", fingers: "134111"),
+  "F#mi": (tabs: "244222", fingers: "134111"),
+  "Am7": (tabs: "xo2o1o", fingers: "no2o1o"),
+  "Ami7": (tabs: "xo2o1o", fingers: "no2o1o"),
+  "Asus2": (tabs: "xo22oo", fingers: "no23oo"),
 )
 
 #let used-chords = state("used-chords", ())
@@ -72,8 +85,47 @@
       if shape == none {
         [#n \ (neznámý tvar)]
       } else {
-        chart-chord(design: design, size: size, tabs: shape.tabs, fingers: shape.fingers)[#n]
+        chart-chord(design: design, size: size, tabs: shape.tabs, fingers: shape.fingers, fret: shape.at("fret", default: none))[#n]
       }
     })
   )
+}
+
+// Performer shown under the song title: `#artist[Karel Kryl]`
+#let artist-line(name) = block(above: -0.4em, below: 1em, text(style: "italic", fill: luma(90))[#name])
+#let artist = artist-line
+
+// One verse / chorus: label in italics, never split across columns or pages.
+#let part(label, body) = block(breakable: false, below: 1.1em, {
+  if label != [] { text(style: "italic", fill: luma(70), label); linebreak() }
+  body
+})
+
+// A whole song: title and artist across the page, the parts in two columns.
+// The font shrinks (11 pt down to 6 pt) until the parts, packed column by column,
+// fit on one page: `#song(title: [..], artist: [..])[part][part]...`
+#let song(title: [], artist: [], ..parts) = {
+  let parts = parts.pos()
+  let header = { heading(outlined: false, title); if artist != [] { artist-line(artist) } }
+  heading(title)
+  if artist != [] { artist-line(artist) }
+  layout(size => {
+    let gutter = 1.6em
+    let colw = (size.width - gutter).to-absolute() / 2
+    let avail = (size.height - measure(block(width: size.width, header)).height - 1.2em).to-absolute()
+    let fits(fs) = {
+      let (col, used) = (1, 0pt)
+      for p in parts {
+        let h = measure(block(width: colw, text(size: fs, p))).height
+        if used > 0pt and used + h > avail { col += 1; used = 0pt }
+        used += h + 1.1 * fs
+      }
+      col <= 2
+    }
+    let fs = 5.5pt
+    for s in (11, 10.5, 10, 9.5, 9, 8.5, 8, 7.5, 7, 6.5, 6, 5.5) {
+      if fits(s * 1pt) { fs = s * 1pt; break }
+    }
+    columns(2, gutter: gutter, text(size: fs, parts.join()))
+  })
 }

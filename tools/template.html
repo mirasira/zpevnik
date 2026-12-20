@@ -41,6 +41,14 @@ section { break-inside: avoid; margin-bottom: 1.1em; }
 .s b, .c { color: var(--chord); font-family: system-ui, sans-serif; font-weight: 600; font-size: .85em; }
 .s b { display: block; padding-right: .35em; line-height: 1.2; }
 .nochords .s b { display: none; }
+#list .star { color: var(--chord); margin-right: .3em; }
+/* chord diagrams */
+.shapes { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.2rem, 1fr)); gap: .6rem 1rem; padding: .6rem 0 1rem;
+  margin-bottom: 1rem; border-bottom: 1px solid var(--line); font-family: system-ui, sans-serif; }
+.shapes figure { margin: 0; text-align: center; }
+.shapes figcaption { color: var(--chord); font-weight: 600; font-size: .95rem; }
+.shapes svg { width: 100%; max-width: 5.2rem; height: auto; display: block; margin: 0 auto; }
+.shapes h2 { grid-column: 1 / -1; margin: 0; font-size: .8rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
 </style>
 </head>
 <body>
@@ -70,6 +78,84 @@ function transpose(ch, n) {
 // chords written as text, e.g. "(Ami Emi 4×)"
 const textChords = (t, n) => !n ? t : t.replace(/\(([^)]*)\)/g, p =>
   p.replace(/[A-H][^\s()]*/g, w => /^[A-H](#|b)?(mi|m|maj|dim|aug|sus|add|[0-9+])*(\/[A-H](#|b)?)?$/.test(w) ? transpose(w, n) : w));
+
+// ---- chord diagrams (guitar, strings low E -> high e; "x" muted, "0" open) ----
+const QUAL = { "": "", m: "m", mi: "m", 7: "7", m7: "m7", mi7: "m7", maj7: "maj7", maj: "maj7", sus2: "sus2", sus4: "sus4", sus: "sus4",
+  dim: "dim", aug: "aug", "+": "aug", 6: "6", m6: "m6", mi6: "m6", add9: "add9", 9: "7", 2: "sus2", 4: "sus4" };
+const OPEN = {
+  C: "x32010", C7: "x32310", Cmaj7: "x32000", Csus4: "x33011", Cadd9: "x32030", "C/H": "x22010",
+  D: "xx0232", Dm: "xx0231", D7: "xx0212", Dm7: "xx0211", Dmaj7: "xx0222", Dsus2: "xx0230", Dsus4: "xx0233", D6: "xx0202",
+  E: "022100", Em: "022000", E7: "020100", Em7: "020000", Emaj7: "021100", Esus4: "022200", Em6: "022020",
+  F: "133211", Fm: "133111", F7: "131211", Fmaj7: "xx3210",
+  G: "320003", G7: "320001", Gmaj7: "320002", Gsus4: "330013", G6: "320000", Gm: "355333",
+  A: "x02220", Am: "x02210", A7: "x02020", Am7: "x02010", Amaj7: "x02120", Asus2: "x02200", Asus4: "x02230", A6: "x02222", Am6: "x02212",
+  H: "x24442", Hm: "x24432", H7: "x21202", Hm7: "x20202", B: "x13331", Bm: "x13321", B7: "x13131",
+};
+// movable barre shapes, relative to the root fret on the 6th (E) or 5th (A) string
+const EFORM = { "": [0, 2, 2, 1, 0, 0], m: [0, 2, 2, 0, 0, 0], 7: [0, 2, 0, 1, 0, 0], m7: [0, 2, 0, 0, 0, 0], sus4: [0, 2, 2, 2, 0, 0], m6: [0, 2, 2, 0, 2, 0] };
+const AFORM = { "": [null, 0, 2, 2, 2, 0], m: [null, 0, 2, 2, 1, 0], 7: [null, 0, 2, 0, 2, 0], m7: [null, 0, 2, 0, 1, 0], maj7: [null, 0, 2, 1, 2, 0],
+  sus2: [null, 0, 2, 2, 0, 0], sus4: [null, 0, 2, 2, 3, 0], dim: [null, 0, 1, 2, 1, null], aug: [null, 0, 3, 2, 2, null], 6: [null, 0, 2, 2, 2, 2],
+  add9: [null, 0, 2, 4, 2, 0] };
+
+// "Ami7" -> { root: "A", q: "m7", name: "Am7" }; null when it is not a chord
+function chordInfo(ch) {
+  const m = ch.match(CHORD);
+  if (!m) return null;
+  const root = m[1] === "B" && m[2] === "b" ? "B" : m[1] + (m[2] || "");
+  const suf = m[3].replace(/[()]/g, "");
+  if (!/^(mi|m|maj|dim|aug|sus|add|[0-9+])*$/.test(suf)) return null;
+  const q = suf in QUAL ? QUAL[suf] : suf.startsWith("mi") || /^m(?!aj)/.test(suf) ? "m" : "";
+  const bass = m[4] ? m[4] + (m[5] || "") : "";
+  return { root, q, name: root + q + (bass ? "/" + bass : ""), pc: (m[1] === "B" ? 10 : BASE[m[1]] + (m[2] === "#" ? 1 : m[2] === "b" && m[1] !== "B" ? -1 : 0) + 12) % 12 };
+}
+function shapeOf(info) {
+  const key = info.root.replace("Bb", "B") + info.q;
+  if (OPEN[info.name]) return OPEN[info.name].split("").map(c => c === "x" ? null : +c);
+  if (OPEN[key]) return OPEN[key].split("").map(c => c === "x" ? null : +c);
+  const e = (info.pc - 4 + 12) % 12, a = (info.pc - 9 + 12) % 12;
+  const opts = [];
+  if (EFORM[info.q]) opts.push([e, EFORM[info.q]]);
+  if (AFORM[info.q]) opts.push([a, AFORM[info.q]]);
+  if (!opts.length) opts.push([e, EFORM[info.q.startsWith("m") ? "m" : ""]]);
+  const [r, f] = opts.sort((x, y) => (x[0] || 12) - (y[0] || 12))[0];
+  return f.map(v => v === null ? null : v + r);
+}
+function chordSVG(ch) {
+  const info = chordInfo(ch);
+  if (!info) return "";
+  const frets = shapeOf(info);
+  const played = frets.filter(f => f !== null && f > 0);
+  const max = Math.max(...played, 0), min = Math.min(...played, 99);
+  const base = max > 4 ? min : 1;  // first fret shown
+  const X = i => 10 + i * 12, Y = f => 22 + (f - base + .5) * 14;
+  let s = `<svg viewBox="0 0 84 96" role="img" aria-label="${esc(ch)}">`;
+  s += `<g stroke="currentColor" stroke-width="1" opacity=".55">`;
+  for (let i = 0; i < 6; i++) s += `<line x1="${X(i)}" y1="22" x2="${X(i)}" y2="92"/>`;
+  for (let f = 0; f <= 5; f++) s += `<line x1="10" y1="${22 + f * 14}" x2="70" y2="${22 + f * 14}"/>`;
+  s += `</g>`;
+  if (base === 1) s += `<rect x="9" y="19" width="62" height="3" fill="currentColor"/>`;
+  else s += `<text x="74" y="${Y(base) + 4}" font-size="10" fill="currentColor">${base}</text>`;
+  // barre: lowest fret shared by the outer strings
+  const first = frets.findIndex(f => f !== null), barre = min < 99 && frets[first] === min && frets[5] === min && played.filter(f => f === min).length >= 2;
+  if (barre && min > 0) s += `<rect x="${X(first) - 4}" y="${Y(min) - 4}" width="${X(5) - X(first) + 8}" height="8" rx="4" fill="var(--chord)"/>`;
+  frets.forEach((f, i) => {
+    if (f === null) s += `<text x="${X(i)}" y="15" font-size="10" text-anchor="middle" fill="currentColor">×</text>`;
+    else if (f === 0) s += `<circle cx="${X(i)}" cy="11" r="3.5" fill="none" stroke="currentColor"/>`;
+    else if (!(barre && f === min)) s += `<circle cx="${X(i)}" cy="${Y(f)}" r="4.5" fill="var(--chord)"/>`;
+  });
+  return s + `</svg>`;
+}
+// unique chords (by sound) in order of first appearance
+function chordsOf(srcs, n) {
+  const seen = new Map();
+  for (const src of srcs) for (const m of src.matchAll(/\[([^\]\s]+)\]/g)) {
+    const t = transpose(m[1].replace(/[()]/g, ""), n), info = chordInfo(t);
+    if (info && !seen.has(info.name)) seen.set(info.name, info);
+  }
+  return [...seen.values()];
+}
+const shapesHTML = (infos, title) => `<div class="shapes">${title ? `<h2>${title}</h2>` : ""}${infos.map(i =>
+  `<figure>${chordSVG(i.name)}<figcaption>${esc(i.name)}</figcaption></figure>`).join("")}</div>`;
 
 function renderLine(line, n) {
   if (!line.includes("[")) return esc(textChords(line, n));
@@ -108,38 +194,59 @@ SONGS.sort((a, b) => a.title.localeCompare(b.title, "cs"));
 
 function showList() {
   document.title = "Zpěvník";
-  bar.innerHTML = `<input id="search" type="search" placeholder="Hledat píseň nebo interpreta…" autocomplete="off">`;
-  main.innerHTML = `<ol id="list">${SONGS.map(s =>
-    `<li data-k="${esc(fold(s.title + " " + s.artist))}"><a href="#${s.id}">${esc(s.title)}${s.artist ? ` <small>${esc(s.artist)}</small>` : ""}</a></li>`).join("")}</ol>`;
+  let favOnly = store.get("favOnly", false), shapes = store.get("shapesAll", false);
+  const anyFav = SONGS.some(s => s.fav);
+  bar.innerHTML = `<input id="search" type="search" placeholder="Hledat píseň nebo interpreta…" autocomplete="off">
+    ${anyFav ? `<button data-fav title="Jen oblíbené písně">★</button>` : ""}
+    <button data-shapes title="Hmaty všech akordů ve zpěvníku">Hmaty</button>`;
+  const allShapes = shapesHTML(chordsOf(SONGS.map(s => s.src), 0)
+    .sort((a, b) => a.pc - b.pc || a.name.length - b.name.length || a.name.localeCompare(b.name)), "Všechny akordy ve zpěvníku");
+  main.innerHTML = `<div id="allshapes"></div><ol id="list">${SONGS.map(s =>
+    `<li data-k="${esc(fold(s.title + " " + s.artist))}"${s.fav ? " data-fav" : ""}><a href="#${s.id}">${s.fav ? `<span class="star">★</span>` : ""}${esc(s.title)}${s.artist ? ` <small>${esc(s.artist)}</small>` : ""}</a></li>`).join("")}</ol>`;
   const q = document.getElementById("search");
   q.value = store.get("q", "");
   q.oninput = () => {
     store.set("q", q.value);
     const f = fold(q.value.trim());
-    for (const li of main.querySelectorAll("li")) li.hidden = !li.dataset.k.includes(f);
+    for (const li of main.querySelectorAll("li")) li.hidden = !li.dataset.k.includes(f) || (favOnly && anyFav && !("fav" in li.dataset));
   };
-  q.oninput();
+  const update = () => {
+    bar.querySelector("[data-fav]")?.classList.toggle("on", favOnly);
+    bar.querySelector("[data-shapes]").classList.toggle("on", shapes);
+    document.getElementById("allshapes").innerHTML = shapes ? allShapes : "";
+    q.oninput();
+  };
+  bar.onclick = e => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if ("fav" in b.dataset) store.set("favOnly", favOnly = !favOnly);
+    if ("shapes" in b.dataset) store.set("shapesAll", shapes = !shapes);
+    update();
+  };
+  update();
   window.scrollTo(0, store.get("listScroll", 0));
 }
 
 function showSong(song) {
   const opts = store.get("song:" + song.id, { t: 0 });
-  let fs = store.get("fs", 18), chords = store.get("chords", true), fit = store.get("fit", true);
+  let fs = store.get("fs", 18), chords = store.get("chords", true), fit = store.get("fit", true), shapes = store.get("shapes", false);
   document.title = song.title;
   const render = () => {
-    main.innerHTML = `<div class="song${chords ? "" : " nochords"}${fit ? " fit" : ""}" style="--fs:${fs}px">` +
+    main.innerHTML = (shapes ? shapesHTML(chordsOf([song.src], opts.t)) : "") + `<div class="song${chords ? "" : " nochords"}${fit ? " fit" : ""}" style="--fs:${fs}px">` +
       `<h1>${esc(song.title)}</h1>${song.artist ? `<p class="artist">${esc(song.artist)}</p>` : ""}` +
       song.comments.map(c => `<p class="comment">${esc(c)}</p>`).join("") + song.sections.map(sec =>
         `<section>${sec.label ? `<div class="label">${esc(sec.label)}</div>` : ""}${sec.lines.map(l =>
           `<div class="l">${renderLine(l, opts.t)}</div>`).join("")}</section>`).join("") + `</div>`;
     bar.querySelector(".val").textContent = (opts.t > 0 ? "+" : "") + opts.t;
     bar.querySelector("[data-fit]").classList.toggle("on", fit);
+    bar.querySelector("[data-shapes]").classList.toggle("on", shapes);
     if (fit) fitScreen();
   };
   // largest font (8-40px) at which all columns fit the screen width
   const fitScreen = () => {
     const el = main.querySelector(".song");
-    el.style.height = innerHeight - bar.offsetHeight - 32 + "px";
+    const strip = main.querySelector(".shapes");
+    el.style.height = innerHeight - bar.offsetHeight - (strip ? strip.offsetHeight + 16 : 0) - 32 + "px";
     let lo = 8, hi = 40;
     while (hi - lo > 0.25) {
       const mid = (lo + hi) / 2;
@@ -153,6 +260,7 @@ function showSong(song) {
     <button data-t="-1" title="Transponovat dolů">♭</button><span class="val"></span><button data-t="1" title="Transponovat nahoru">♯</button>
     <button data-f="-2" title="Menší písmo">A−</button><button data-f="2" title="Větší písmo">A+</button>
     <button data-c title="Skrýt / zobrazit akordy">Akordy</button>
+    <button data-shapes title="Hmaty akordů v této písni">Hmaty</button>
     <button data-fit title="Celá píseň na jednu obrazovku">⛶</button>`;
   bar.onclick = e => {
     const b = e.target.closest("button");
@@ -161,6 +269,7 @@ function showSong(song) {
     if (b.dataset.f) { store.set("fs", fs = Math.min(40, Math.max(12, fs + +b.dataset.f))); store.set("fit", fit = false); }
     if ("fit" in b.dataset) store.set("fit", fit = !fit);
     if ("c" in b.dataset) store.set("chords", chords = !chords);
+    if ("shapes" in b.dataset) store.set("shapes", shapes = !shapes);
     render();
   };
   render();

@@ -122,6 +122,7 @@ def label(line):
 
 def convert(rows):
     title = None
+    artist = ''
     body = []
     i = 0
     while i < len(rows):
@@ -130,7 +131,8 @@ def convert(rows):
             i += 1
             continue
         if title is None:
-            title = ' '.join(raw.split()).split(' - ')[0]
+            title, _, artist = ' '.join(raw.split()).partition(' - ')
+            artist = artist.strip(' -')
             i += 1
             continue
         if is_chord_line(raw):
@@ -158,7 +160,8 @@ def convert(rows):
             body.append((None, esc(rest)))
         i += 1
 
-    out = ['#import "../chords.typ": ch', '', f'= {esc(title or "Bez názvu")}', '']
+    out = ['#import "../chords.typ": ch, artist', '', f'= {esc(title or "Bez názvu")}']
+    out += [f'#artist[{esc(artist)}]', ''] if artist else ['']
     block = []
     for head, line in body:
         if head:
