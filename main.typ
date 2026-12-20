@@ -176,6 +176,9 @@
 #include "typ/plakala.typ"
 
 #pagebreak()
+#include "typ/pocity.typ"
+
+#pagebreak()
 #include "typ/pochod-marodu.typ"
 
 #pagebreak()
@@ -203,6 +206,9 @@
 #include "typ/saro.typ"
 
 #pagebreak()
+#include "typ/sen.typ"
+
+#pagebreak()
 #include "typ/severni-vitr.typ"
 
 #pagebreak()
@@ -224,10 +230,16 @@
 #include "typ/tak-davno-jiz.typ"
 
 #pagebreak()
+#include "typ/tesar.typ"
+
+#pagebreak()
 #include "typ/tri-kralove.typ"
 
 #pagebreak()
 #include "typ/tri-krize.typ"
+
+#pagebreak()
+#include "typ/tulacky-rano.typ"
 
 #pagebreak()
 #include "typ/ty-mi-za-to-stojis.typ"

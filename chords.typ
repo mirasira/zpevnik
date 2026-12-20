@@ -113,18 +113,25 @@
     let gutter = 1.6em
     let colw = (size.width - gutter).to-absolute() / 2
     let avail = (size.height - measure(block(width: size.width, header)).height - 1.2em).to-absolute()
-    let fits(fs) = {
+    // Columns needed at font size fs (parts are never split).
+    let cols(fs) = {
       let (col, used) = (1, 0pt)
       for p in parts {
         let h = measure(block(width: colw, text(size: fs, p))).height
         if used > 0pt and used + h > avail { col += 1; used = 0pt }
         used += h + 1.1 * fs
       }
-      col <= 2
+      col
     }
-    let fs = 5.5pt
-    for s in (11, 10.5, 10, 9.5, 9, 8.5, 8, 7.5, 7, 6.5, 6, 5.5) {
-      if fits(s * 1pt) { fs = s * 1pt; break }
+    // One page if readable (>= 7pt), otherwise two pages at a larger size.
+    let sizes = (11, 10.5, 10, 9.5, 9, 8.5, 8, 7.5, 7, 6.5, 6, 5.5)
+    let fs = none
+    for s in sizes.filter(s => s >= 7) {
+      if cols(s * 1pt) <= 2 { fs = s * 1pt; break }
+    }
+    if fs == none {
+      fs = 5.5pt
+      for s in sizes { if cols(s * 1pt) <= 4 { fs = s * 1pt; break } }
     }
     columns(2, gutter: gutter, text(size: fs, parts.join()))
   })
